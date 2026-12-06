@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tailwind CSS クラス ファジー検索＆ライブプレビュー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+<div class="max-w-6xl mx-auto px-4 py-8">
+  <h1 class="text-2xl font-bold text-center text-sky-400 mb-1">Tailwind CSS クラス ファジー検索</h1>
+  <p class="text-center text-gray-400 text-sm mb-6">クラス名を入力して検索・プレビュー確認・クリップボードコピー</p>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Left: Search + Results -->
+    <div>
+      <div class="relative mb-4">
+        <input type="text" id="search-input" placeholder="例: p-4, text-blue, flex, shadow..."
+          oninput="onSearch()"
+          class="w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
+          aria-label="Tailwindクラス名を検索">
+        <button onclick="clearSearch()" class="absolute right-3 top-3 text-gray-500 hover:text-white" aria-label="検索クリア">✕</button>
+      </div>
+
+      <div class="flex gap-2 flex-wrap mb-4">
+        <span class="text-xs text-gray-500">カテゴリ: </span>
+        <button onclick="filterCat('all')" id="fc-all" class="text-xs px-2 py-0.5 rounded-full bg-sky-600 text-white">すべて</button>
+        <button onclick="filterCat('spacing')" id="fc-spacing" class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600">スペース</button>
+        <button onclick="filterCat('typography')" id="fc-typography" class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600">テキスト</button>
+        <button onclick="filterCat('color')" id="fc-color" class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600">カラー</button>
+        <button onclick="filterCat('layout')" id="fc-layout" class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600">レイアウト</button>
+        <button onclick="filterCat('border')" id="fc-border" class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600">ボーダー</button>
+        <button onclick="filterCat('effect')" id="fc-effect" class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600">エフェクト</button>
+        <button onclick="filterCat('fav')" id="fc-fav" class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600">★ お気に入り</button>
+      </div>
+
+      <div id="result-count" class="text-xs text-gray-500 mb-2"></div>
+      <div id="results" class="space-y-1 max-h-[520px] overflow-y-auto pr-1"></div>
+    </div>
+
+    <!-- Right: Preview -->
+    <div>
+      <div class="bg-gray-800 rounded-xl p-4 mb-4 sticky top-4">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="font-semibold text-gray-300 text-sm">ライブプレビュー</h3>
+          <button onclick="clearApplied()" class="text-xs text-gray-500 hover:text-red-400">クリア</button>
+        </div>
+        <div id="applied-classes" class="flex flex-wrap gap-1 min-h-8 mb-4 p-2 bg-gray-900 rounded-lg">
+          <span class="text-xs text-gray-600 italic">クラスをクリックして追加</span>
+        </div>
+        <div class="bg-gray-100 rounded-lg p-6 min-h-32 flex items-center justify-center">
+          <div id="preview-box" class="text-gray-800 font-medium transition-all">
+            プレビューテキスト
+          </div>
+        </div>
+        <div class="mt-3">
+          <label class="text-xs text-gray-500 block mb-1">プレビューテキスト変更:</label>
+          <input type="text" id="preview-text-input" value="プレビューテキスト" oninput="updatePreviewText()"
+            class="w-full bg-gray-700 rounded px-2 py-1 text-sm text-white focus:outline-none focus:ring-1 focus:ring-sky-500"
+            aria-label="プレビューに表示するテキスト">
+        </div>
+        <div class="mt-3">
+          <div class="flex justify-between items-center mb-1">
+            <label class="text-xs text-gray-500">適用中のクラス:</label>
+            <button onclick="copyApplied()" class="text-xs text-sky-400 hover:text-sky-300">コピー</button>
+          </div>
+          <code id="applied-class-string" class="text-xs text-green-400 block bg-gray-900 p-2 rounded break-all min-h-6"></code>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+const TW_DATA = [
+  // --- Spacing ---
+  { cls:'p-0', cat:'spacing', css:'padding: 0px', desc:'パディング 0' },
+  { cls:'p-1', cat:'spacing', css:'padding: 0.25rem (4px)', desc:'パディング 1 (4px)' },
+  { cls:'p-2', cat:'spacing', css:'padding: 0.5rem (8px)', desc:'パディング 2 (8px)' },
+  { cls:'p-3', cat:'spacing', css:'padding: 0.75rem (12px)', desc:'パディング 3 (12px)' },
+  { cls:'p-4', cat:'spacing', css:'padding: 1rem (16px)', desc:'パディング 4 (16px)' },
+  { cls:'p-6', cat:'spacing', css:'padding: 1.5rem (24px)', desc:'パディング 6 (24px)' },
+  { cls:'p-8', cat:'spacing', css:'padding: 2rem (32px)', desc:'パディング 8 (32px)' },
+  { cls:'px-4', cat:'spacing', css:'padding-left: 1rem; padding-right: 1rem', desc:'左右パディング 4' },
+  { cls:'py-2', cat:'spacing', css:'padding-top: 0.5rem; padding-bottom: 0.5rem', desc:'上下パディング 2' },
+  { cls:'pt-4', cat:'spacing', css:'padding-top: 1rem', desc:'上パディング 4' },
+  { cls:'pb-4', cat:'spacing', css:'padding-bottom: 1rem', desc:'下パディング 4' },
+  { cls:'m-0', cat:'spacing', css:'margin: 0px', desc:'マージン 0' },
+  { cls:'m-1', cat:'spacing', css:'margin: 0.25rem (4px)', desc:'マージン 1 (4px)' },
+  { cls:'m-2', cat:'spacing', css:'margin: 0.5rem (8px)', desc:'マージン 2 (8px)' },
+  { cls:'m-4', cat:'spacing', css:'margin: 1rem (16px)', desc:'マージン 4 (16px)' },
+  { cls:'m-auto', cat:'spacing', css:'margin: auto', desc:'マージン auto（中央寄せ）' },
+  { cls:'mx-auto', cat:'spacing', css:'margin-left: auto; margin-right: auto', desc:'左右マージン auto' },
+  { cls:'mx-4', cat:'spacing', css:'margin-left: 1rem; margin-right: 1rem', desc:'左右マージン 4' },
+  { cls:'my-4', cat:'spacing', css:'margin-top: 1rem; margin-bottom: 1rem', desc:'上下マージン 4' },
+  { cls:'mt-4', cat:'spacing', css:'margin-top: 1rem', desc:'上マージン 4' },
+  { cls:'mb-4', cat:'spacing', css:'margin-bottom: 1rem', desc:'下マージン 4' },
+  { cls:'gap-2', cat:'spacing', css:'gap: 0.5rem', desc:'FlexGrid 間隔 2' },
+  { cls:'gap-4', cat:'spacing', css:'gap: 1rem', desc:'FlexGrid 間隔 4' },
+  { cls:'gap-6', cat:'spacing', css:'gap: 1.5rem', desc:'FlexGrid 間隔 6' },
+  { cls:'space-x-2', cat:'spacing', css:'> * + * { margin-left: 0.5rem }', desc:'子要素の左マージン 2' },
+  { cls:'space-y-4', cat:'spacing', css:'> * + * { margin-top: 1rem }', desc:'子要素の上マージン 4' },
+
+  // --- Typography ---
+  { cls:'text-xs', cat:'typography', css:'font-size: 0.75rem; line-height: 1rem', desc:'テキスト XS (12px)' },
+  { cls:'text-sm', cat:'typography', css:'font-size: 0.875rem; line-height: 1.25rem', desc:'テキスト SM (14px)' },
+  { cls:'text-base', cat:'typography', css:'font-size: 1rem; line-height: 1.5rem', desc:'テキスト Base (16px)' },
+  { cls:'text-lg', cat:'typography', css:'font-size: 1.125rem; line-height: 1.75rem', desc:'テキスト LG (18px)' },
+  { cls:'text-xl', cat:'typography', css:'font-size: 1.25rem; line-height: 1.75rem', desc:'テキスト XL (20px)' },
+  { cls:'text-2xl', cat:'typography', css:'font-size: 1.5rem; line-height: 2rem', desc:'テキスト 2XL (24px)' },
+  { cls:'text-3xl', cat:'typography', css:'font-size: 1.875rem; line-height: 2.25rem', desc:'テキスト 3XL (30px)' },
+  { cls:'text-4xl', cat:'typography', css:'font-size: 2.25rem; line-height: 2.5rem', desc:'テキスト 4XL (36px)' },
+  { cls:'font-thin', cat:'typography', css:'font-weight: 100', desc:'フォントウェイト 100' },
+  { cls:'font-light', cat:'typography', css:'font-weight: 300', desc:'フォントウェイト 300' },
+  { cls:'font-normal', cat:'typography', css:'font-weight: 400', desc:'フォントウェイト 400' },
+  { cls:'font-medium', cat:'typography', css:'font-weight: 500', desc:'フォントウェイト 500' },
+  { cls:'font-semibold', cat:'typography', css:'font-weight: 600', desc:'フォントウェイト 600' },
+  { cls:'font-bold', cat:'typography', css:'font-weight: 700', desc:'フォントウェイト 700' },
+  { cls:'font-extrabold', cat:'typography', css:'font-weight: 800', desc:'フォントウェイト 800' },
+  { cls:'italic', cat:'typography', css:'font-style: italic', desc:'イタリック体' },
+  { cls:'underline', cat:'typography', css:'text-decoration-line: underline', desc:'下線' },
+  { cls:'line-through', cat:'typography', css:'text-decoration-line: line-through', desc:'打ち消し線' },
+  { cls:'uppercase', cat:'typography', css:'text-transform: uppercase', desc:'大文字変換' },
+  { cls:'lowercase', cat:'typography', css:'text-transform: lowercase', desc:'小文字変換' },
+  { cls:'capitalize', cat:'typography', css:'text-transform: capitalize', desc:'先頭大文字' },
+  { cls:'text-left', cat:'typography', css:'text-align: left', desc:'テキスト左揃え' },
+  { cls:'text-center', cat:'typography', css:'text-align: center', desc:'テキスト中央揃え' },
+  { cls:'text-right', cat:'typography', css:'text-align: right', desc:'テキスト右揃え' },
+  { cls:'leading-tight', cat:'typography', css:'line-height: 1.25', desc:'行間 tight' },
+  { cls:'leading-normal', cat:'typography', css:'line-height: 1.5', desc:'行間 normal' },
+  { cls:'leading-loose', cat:'typography', css:'line-height: 2', desc:'行間 loose' },
+  { cls:'tracking-tight', cat:'typography', css:'letter-spacing: -0.025em', desc:'文字間隔 tight' },
+  { cls:'tracking-wide', cat:'typography', css:'letter-spacing: 0.025em', desc:'文字間隔 wide' },
+  { cls:'truncate', cat:'typography', css:'overflow: hidden; text-overflow: ellipsis; white-space: nowrap', desc:'テキスト省略（...）' },
+
+  // --- Color ---
+  { cls:'text-white', cat:'color', css:'color: rgb(255 255 255)', desc:'テキスト 白' },
+  { cls:'text-black', cat:'color', css:'color: rgb(0 0 0)', desc:'テキスト 黒' },
+  { cls:'text-gray-500', cat:'color', css:'color: rgb(107 114 128)', desc:'テキスト グレー500' },
+  { cls:'text-red-500', cat:'color', css:'color: rgb(239 68 68)', desc:'テキスト レッド500' },
+  { cls:'text-blue-500', cat:'color', css:'color: rgb(59 130 246)', desc:'テキスト ブルー500' },
+  { cls:'text-green-500', cat:'color', css:'color: rgb(34 197 94)', desc:'テキスト グリーン500' },
+  { cls:'text-yellow-500', cat:'color', css:'color: rgb(234 179 8)', desc:'テキスト イエロー500' },
+  { cls:'text-purple-500', cat:'color', css:'color: rgb(168 85 247)', desc:'テキスト パープル500' },
+  { cls:'text-pink-500', cat:'color', css:'color: rgb(236 72 153)', desc:'テキスト ピンク500' },
+  { cls:'bg-white', cat:'color', css:'background-color: rgb(255 255 255)', desc:'背景 白' },
+  { cls:'bg-black', cat:'color', css:'background-color: rgb(0 0 0)', desc:'背景 黒' },
+  { cls:'bg-gray-100', cat:'color', css:'background-color: rgb(243 244 246)', desc:'背景 グレー100' },
+  { cls:'bg-gray-500', cat:'color', css:'background-color: rgb(107 114 128)', desc:'背景 グレー500' },
+  { cls:'bg-gray-900', cat:'color', css:'background-color: rgb(17 24 39)', desc:'背景 グレー900' },
+  { cls:'bg-red-500', cat:'color', css:'background-color: rgb(239 68 68)', desc:'背景 レッド500' },
+  { cls:'bg-blue-500', cat:'color', css:'background-color: rgb(59 130 246)', desc:'背景 ブルー500' },
+  { cls:'bg-green-500', cat:'color', css:'background-color: rgb(34 197 94)', desc:'背景 グリーン500' },
+  { cls:'bg-yellow-400', cat:'color', css:'background-color: rgb(250 204 21)', desc:'背景 イエロー400' },
+  { cls:'bg-purple-600', cat:'color', css:'background-color: rgb(147 51 234)', desc:'背景 パープル600' },
+  { cls:'bg-transparent', cat:'color', css:'background-color: transparent', desc:'背景 透明' },
+  { cls:'opacity-0', cat:'color', css:'opacity: 0', desc:'不透明度 0' },
+  { cls:'opacity-50', cat:'color', css:'opacity: 0.5', desc:'不透明度 50%' },
+  { cls:'opacity-100', cat:'color', css:'opacity: 1', desc:'不透明度 100%' },
+
+  // --- Layout ---
+  { cls:'flex', cat:'layout', css:'display: flex', desc:'Flexbox コンテナ' },
+  { cls:'inline-flex', cat:'layout', css:'display: inline-flex', desc:'インライン Flex' },
+  { cls:'grid', cat:'layout', css:'display: grid', desc:'Grid コンテナ' },
+  { cls:'block', cat:'layout', css:'display: block', desc:'ブロック要素' },
+  { cls:'inline', cat:'layout', css:'display: inline', desc:'インライン要素' },
+  { cls:'hidden', cat:'layout', css:'display: none', desc:'非表示' },
+  { cls:'flex-row', cat:'layout', css:'flex-direction: row', desc:'Flex 横並び（デフォルト）' },
+  { cls:'flex-col', cat:'layout', css:'flex-direction: column', desc:'Flex 縦並び' },
+  { cls:'flex-wrap', cat:'layout', css:'flex-wrap: wrap', desc:'Flex 折り返しあり' },
+  { cls:'flex-nowrap', cat:'layout', css:'flex-wrap: nowrap', desc:'Flex 折り返しなし' },
+  { cls:'items-start', cat:'layout', css:'align-items: flex-start', desc:'交差軸 先頭揃え' },
+  { cls:'items-center', cat:'layout', css:'align-items: center', desc:'交差軸 中央揃え' },
+  { cls:'items-end', cat:'layout', css:'align-items: flex-end', desc:'交差軸 末尾揃え' },
+  { cls:'items-stretch', cat:'layout', css:'align-items: stretch', desc:'交差軸 伸長' },
+  { cls:'justify-start', cat:'layout', css:'justify-content: flex-start', desc:'主軸 先頭揃え' },
+  { cls:'justify-center', cat:'layout', css:'justify-content: center', desc:'主軸 中央揃え' },
+  { cls:'justify-end', cat:'layout', css:'justify-content: flex-end', desc:'主軸 末尾揃え' },
+  { cls:'justify-between', cat:'layout', css:'justify-content: space-between', desc:'主軸 両端揃え' },
+  { cls:'justify-around', cat:'layout', css:'justify-content: space-around', desc:'主軸 均等分布' },
+  { cls:'grid-cols-2', cat:'layout', css:'grid-template-columns: repeat(2, minmax(0, 1fr))', desc:'Grid 2列' },
+  { cls:'grid-cols-3', cat:'layout', css:'grid-template-columns: repeat(3, minmax(0, 1fr))', desc:'Grid 3列' },
+  { cls:'col-span-2', cat:'layout', css:'grid-column: span 2 / span 2', desc:'Grid 2列スパン' },
+  { cls:'w-full', cat:'layout', css:'width: 100%', desc:'幅 100%' },
+  { cls:'w-1/2', cat:'layout', css:'width: 50%', desc:'幅 50%' },
+  { cls:'w-auto', cat:'layout', css:'width: auto', desc:'幅 auto' },
+  { cls:'h-full', cat:'layout', css:'height: 100%', desc:'高さ 100%' },
+  { cls:'h-screen', cat:'layout', css:'height: 100vh', desc:'高さ ビューポート全体' },
+  { cls:'max-w-sm', cat:'layout', css:'max-width: 24rem (384px)', desc:'最大幅 SM' },
+  { cls:'max-w-md', cat:'layout', css:'max-width: 28rem (448px)', desc:'最大幅 MD' },
+  { cls:'max-w-lg', cat:'layout', css:'max-width: 32rem (512px)', desc:'最大幅 LG' },
+  { cls:'max-w-xl', cat:'layout', css:'max-width: 36rem (576px)', desc:'最大幅 XL' },
+  { cls:'overflow-hidden', cat:'layout', css:'overflow: hidden', desc:'はみ出し非表示' },
+  { cls:'overflow-auto', cat:'layout', css:'overflow: auto', desc:'はみ出しスクロール' },
+  { cls:'relative', cat:'layout', css:'position: relative', desc:'相対位置' },
+  { cls:'absolute', cat:'layout', css:'position: absolute', desc:'絶対位置' },
+  { cls:'fixed', cat:'layout', css:'position: fixed', desc:'固定位置' },
+  { cls:'sticky', cat:'layout', css:'position: sticky', desc:'スティッキー位置' },
+  { cls:'z-10', cat:'layout', css:'z-index: 10', desc:'重なり順 10' },
+  { cls:'z-50', cat:'layout', css:'z-index: 50', desc:'重なり順 50' },
+
+  // --- Border ---
+  { cls:'rounded', cat:'border', css:'border-radius: 0.25rem (4px)', desc:'角丸 デフォルト' },
+  { cls:'rounded-sm', cat:'border', css:'border-radius: 0.125rem (2px)', desc:'角丸 SM' },
+  { cls:'rounded-md', cat:'border', css:'border-radius: 0.375rem (6px)', desc:'角丸 MD' },
+  { cls:'rounded-lg', cat:'border', css:'border-radius: 0.5rem (8px)', desc:'角丸 LG' },
+  { cls:'rounded-xl', cat:'border', css:'border-radius: 0.75rem (12px)', desc:'角丸 XL' },
+  { cls:'rounded-2xl', cat:'border', css:'border-radius: 1rem (16px)', desc:'角丸 2XL' },
+  { cls:'rounded-full', cat:'border', css:'border-radius: 9999px', desc:'角丸 完全円（pill）' },
+  { cls:'border', cat:'border', css:'border-width: 1px', desc:'ボーダー 1px' },
+  { cls:'border-2', cat:'border', css:'border-width: 2px', desc:'ボーダー 2px' },
+  { cls:'border-4', cat:'border', css:'border-width: 4px', desc:'ボーダー 4px' },
+  { cls:'border-0', cat:'border', css:'border-width: 0px', desc:'ボーダーなし' },
+  { cls:'border-gray-300', cat:'border', css:'border-color: rgb(209 213 219)', desc:'ボーダー グレー300' },
+  { cls:'border-blue-500', cat:'border', css:'border-color: rgb(59 130 246)', desc:'ボーダー ブルー500' },
+  { cls:'border-solid', cat:'border', css:'border-style: solid', desc:'ボーダー実線' },
+  { cls:'border-dashed', cat:'border', css:'border-style: dashed', desc:'ボーダー破線' },
+  { cls:'divide-y', cat:'border', css:'> * + * { border-top-width: 1px }', desc:'子要素間に水平線' },
+
+  // --- Effects ---
+  { cls:'shadow', cat:'effect', css:'box-shadow: 0 1px 3px ...', desc:'シャドウ デフォルト' },
+  { cls:'shadow-sm', cat:'effect', css:'box-shadow: 0 1px 2px ...', desc:'シャドウ SM' },
+  { cls:'shadow-md', cat:'effect', css:'box-shadow: 0 4px 6px ...', desc:'シャドウ MD' },
+  { cls:'shadow-lg', cat:'effect', css:'box-shadow: 0 10px 15px ...', desc:'シャドウ LG' },
+  { cls:'shadow-xl', cat:'effect', css:'box-shadow: 0 20px 25px ...', desc:'シャドウ XL' },
+  { cls:'shadow-none', cat:'effect', css:'box-shadow: 0 0 #0000', desc:'シャドウなし' },
+  { cls:'transition', cat:'effect', css:'transition-property: color,background-color,...; duration: 150ms', desc:'トランジション デフォルト' },
+  { cls:'transition-all', cat:'effect', css:'transition-property: all; duration: 150ms', desc:'トランジション 全プロパティ' },
+  { cls:'duration-150', cat:'effect', css:'transition-duration: 150ms', desc:'トランジション 150ms' },
+  { cls:'duration-300', cat:'effect', css:'transition-duration: 300ms', desc:'トランジション 300ms' },
+  { cls:'ease-in', cat:'effect', css:'transition-timing-function: cubic-bezier(0.4,0,1,1)', desc:'イージング ease-in' },
+  { cls:'ease-out', cat:'effect', css:'transition-timing-function: cubic-bezier(0,0,0.2,1)', desc:'イージング ease-out' },
+  { cls:'scale-95', cat:'effect', css:'transform: scale(0.95)', desc:'スケール 95%' },
+  { cls:'scale-100', cat:'effect', css:'transform: scale(1)', desc:'スケール 100%（通常）' },
+  { cls:'scale-110', cat:'effect', css:'transform: scale(1.1)', desc:'スケール 110%' },
+  { cls:'rotate-45', cat:'effect', css:'transform: rotate(45deg)', desc:'回転 45度' },
+  { cls:'rotate-90', cat:'effect', css:'transform: rotate(90deg)', desc:'回転 90度' },
+  { cls:'translate-x-4', cat:'effect', css:'transform: translateX(1rem)', desc:'X軸移動 4' },
+  { cls:'translate-y-4', cat:'effect', css:'transform: translateY(1rem)', desc:'Y軸移動 4' },
+  { cls:'blur', cat:'effect', css:'filter: blur(8px)', desc:'ブラー デフォルト' },
+  { cls:'blur-sm', cat:'effect', css:'filter: blur(4px)', desc:'ブラー SM' },
+  { cls:'blur-lg', cat:'effect', css:'filter: blur(16px)', desc:'ブラー LG' },
+  { cls:'grayscale', cat:'effect', css:'filter: grayscale(100%)', desc:'グレースケール' },
+  { cls:'cursor-pointer', cat:'effect', css:'cursor: pointer', desc:'カーソル ポインタ' },
+  { cls:'cursor-not-allowed', cat:'effect', css:'cursor: not-allowed', desc:'カーソル 禁止' },
+  { cls:'select-none', cat:'effect', css:'user-select: none', desc:'テキスト選択不可' },
+  { cls:'pointer-events-none', cat:'effect', css:'pointer-events: none', desc:'マウスイベント無効' },
+];
+
+let appliedClasses = [];
+let favorites = [];
+let currentCat = 'all';
+let currentQuery = '';
+
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function loadFavorites() {
+  try { favorites = JSON.parse(localStorage.getItem('tw-favorites') || '[]'); } catch(e) { favorites = []; }
+}
+
+function saveFavorites() {
+  localStorage.setItem('tw-favorites', JSON.stringify(favorites));
+}
+
+function clearSearch() {
+  document.getElementById('search-input').value = '';
+  currentQuery = '';
+  renderResults();
+}
+
+function onSearch() {
+  currentQuery = document.getElementById('search-input').value.toLowerCase();
+  renderResults();
+}
+
+function filterCat(cat) {
+  currentCat = cat;
+  document.querySelectorAll('[id^="fc-"]').forEach(b => {
+    b.className = 'text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 hover:bg-gray-600';
+  });
+  document.getElementById('fc-' + cat).className = 'text-xs px-2 py-0.5 rounded-full bg-sky-600 text-white';
+  renderResults();
+}
+
+function renderResults() {
+  let data = TW_DATA;
+  if (currentCat === 'fav') {
+    data = data.filter(d => favorites.includes(d.cls));
+  } else if (currentCat !== 'all') {
+    data = data.filter(d => d.cat === currentCat);
+  }
+  if (currentQuery) {
+    data = data.filter(d =>
+      d.cls.toLowerCase().includes(currentQuery) ||
+      d.desc.toLowerCase().includes(currentQuery) ||
+      d.css.toLowerCase().includes(currentQuery)
+    );
+  }
+  document.getElementById('result-count').textContent = data.length + ' 件';
+
+  const html = data.map(d => {
+    const isFav = favorites.includes(d.cls);
+    const isApplied = appliedClasses.includes(d.cls);
+    return `<div class="flex items-center gap-2 p-2 rounded-lg ${isApplied ? 'bg-sky-900 border border-sky-600' : 'bg-gray-800 hover:bg-gray-750 border border-transparent'} cursor-pointer transition" onclick="toggleClass('${escapeHtml(d.cls)}')">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2">
+          <code class="text-sky-300 text-sm font-mono">${escapeHtml(d.cls)}</code>
+          ${isApplied ? '<span class="text-xs text-sky-400">✓</span>' : ''}
+        </div>
+        <div class="text-xs text-gray-500 truncate">${escapeHtml(d.css)}</div>
+        <div class="text-xs text-gray-400">${escapeHtml(d.desc)}</div>
+      </div>
+      <button onclick="event.stopPropagation(); toggleFav('${escapeHtml(d.cls)}')"
+        class="text-sm ${isFav ? 'text-yellow-400' : 'text-gray-600 hover:text-yellow-400'} transition shrink-0"
+        aria-label="${isFav ? 'お気に入りから削除' : 'お気に入りに追加'}">★</button>
+      <button onclick="event.stopPropagation(); copyClass('${escapeHtml(d.cls)}')"
+        class="text-xs text-gray-500 hover:text-white transition shrink-0 px-1"
+        aria-label="クラス名をコピー">copy</button>
+    </div>`;
+  }).join('');
+  document.getElementById('results').innerHTML = html || '<p class="text-gray-500 text-sm text-center py-4">該当するクラスが見つかりません</p>';
+}
+
+function toggleClass(cls) {
+  if (appliedClasses.includes(cls)) {
+    appliedClasses = appliedClasses.filter(c => c !== cls);
+  } else {
+    appliedClasses.push(cls);
+  }
+  updatePreview();
+  renderResults();
+}
+
+function clearApplied() {
+  appliedClasses = [];
+  updatePreview();
+  renderResults();
+}
+
+function updatePreview() {
+  const box = document.getElementById('preview-box');
+  // Reset to base classes, then apply
+  box.className = appliedClasses.join(' ') || 'text-gray-800 font-medium';
+
+  const chips = appliedClasses.length > 0
+    ? appliedClasses.map(c => `<span class="inline-flex items-center gap-1 text-xs bg-sky-700 text-sky-100 rounded-full px-2 py-0.5">
+        ${escapeHtml(c)}
+        <button onclick="toggleClass('${escapeHtml(c)}')" class="hover:text-red-300" aria-label="${escapeHtml(c)}を削除">×</button>
+      </span>`).join('')
+    : '<span class="text-xs text-gray-600 italic">クラスをクリックして追加</span>';
+  document.getElementById('applied-classes').innerHTML = chips;
+  document.getElementById('applied-class-string').textContent = appliedClasses.join(' ');
+}
+
+function updatePreviewText() {
+  const text = document.getElementById('preview-text-input').value;
+  document.getElementById('preview-box').textContent = text || 'プレビューテキスト';
+}
+
+function toggleFav(cls) {
+  if (favorites.includes(cls)) {
+    favorites = favorites.filter(f => f !== cls);
+  } else {
+    favorites.push(cls);
+  }
+  saveFavorites();
+  renderResults();
+}
+
+function copyClass(cls) {
+  navigator.clipboard.writeText(cls).then(() => {
+    // Brief feedback
+    const toast = document.createElement('div');
+    toast.textContent = 'コピーしました: ' + cls;
+    toast.className = 'fixed bottom-4 right-4 bg-sky-700 text-white px-4 py-2 rounded-lg text-sm z-50';
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 1500);
+  });
+}
+
+function copyApplied() {
+  const str = appliedClasses.join(' ');
+  if (!str) return;
+  navigator.clipboard.writeText(str).then(() => {
+    const toast = document.createElement('div');
+    toast.textContent = 'コピーしました';
+    toast.className = 'fixed bottom-4 right-4 bg-sky-700 text-white px-4 py-2 rounded-lg text-sm z-50';
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 1500);
+  });
+}
+
+loadFavorites();
+renderResults();
+</script>
+</body>
+</html>
